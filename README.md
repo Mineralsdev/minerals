@@ -113,7 +113,7 @@ The live shelf, with every item, is at [minerals.dev](https://minerals.dev).
 
 A search takes up to three needs, separated by commas. `get_listing` takes up to eight refs, separated by commas. A report is only for a pull that was not used after all: a pull that went through needs none.
 
-After a pull your agent says one line, the receipt: "Added <item> from <listing> by <maker> (@handle). Via Minerals." Once per project it then asks whether Minerals should be the default for design in the repo. Yes adds one line to the repo's agent file; Not now is remembered.
+After a pull your agent says one line, the receipt: "Added <item> from <listing> by <maker> (@handle). Via Minerals." Once per project it then asks whether Minerals should be the default in the repo. Yes adds one line to the repo's agent file; Not now is remembered.
 
 ## The command
 
