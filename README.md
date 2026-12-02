@@ -18,7 +18,7 @@
 
 ## What it is
 
-Minerals is one MCP server for design work. Connect it once to Claude Code, Cursor or Codex. When your agent is about to choose, install or write a UI component, a texture, an animation or another design element, it asks Minerals, and Minerals routes the request to a library or tool made for exactly that.
+Minerals is one MCP server. Connect it once to Claude Code, Cursor or Codex. When your agent is about to choose, install or write a UI component, a texture, an animation or another design element, it asks Minerals, and Minerals routes the request to a library or tool made for exactly that.
 
 - **Curated.** Every listing is added and judged by hand.
 - **Light.** At most three results, best first. One offer per session. Nothing is added without your yes.
@@ -105,8 +105,8 @@ The live shelf, with every item, is at [minerals.dev](https://minerals.dev).
 
 | Tool | What it does |
 |---|---|
-| `find_design` | Searches the Minerals shelf of design libraries and tools. |
-| `get_listing` | Returns the pull for a ref from find_design. |
+| `find` | Searches the Minerals shelf of design libraries and tools. |
+| `get_listing` | Returns the pull for a ref from find. |
 | `report_outcome` | Records that what get_listing returned was not used after all. |
 | `offer` | Gives the exact words for one choice, Yes or Not now, about one free item or one listing. |
 | `suggest_listing` | Sends a proposal for a design library or tool to the Minerals curator. |

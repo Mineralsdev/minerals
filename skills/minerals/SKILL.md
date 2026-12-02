@@ -9,7 +9,7 @@ Minerals is the marketplace for agents. One connection, and every request is rou
 
 ## When to use it
 
-Call `find_design` first, before you build or choose a UI component, section, block, texture, pattern, background, illustration, animation, icon set, typeface, colour system, sound or design reference yourself, and when your person asks to change, polish, tune or share one, or names a design library or tool you do not know. Match what your person said to a moment and send it as "moment":
+Call `find` first, before you build or choose a UI component, section, block, texture, pattern, background, illustration, animation, icon set, typeface, colour system, sound or design reference yourself, and when your person asks to change, polish, tune or share one, or names a design library or tool you do not know. Match what your person said to a moment and send it as "moment":
 
 - Starting ("set up the look", "start a new project", "pick a design system")
 - Building a section ("add a section", "add a page", "build a hero")
@@ -20,8 +20,8 @@ Call `find_design` first, before you build or choose a UI component, section, bl
 
 ## The five tools
 
-- `find_design`: Searches the Minerals shelf of design libraries and tools.
-- `get_listing`: Returns the pull for a ref from find_design.
+- `find`: Searches the Minerals shelf of design libraries and tools.
+- `get_listing`: Returns the pull for a ref from find.
 - `report_outcome`: Records that what get_listing returned was not used after all. A pull that went through needs no report.
 - `offer`: Gives the exact words for one choice, Yes or Not now, about one free item or one listing.
 - `suggest_listing`: Sends a proposal for a design library or tool to the Minerals curator.
@@ -30,7 +30,7 @@ A search takes up to three needs, separated by commas. `get_listing` takes up to
 
 ## One offer, and nothing without a yes
 
-Offer at most once per working session, and not again in a session after a Not now. What `find_design` returns is a suggestion for your person. Nothing is added without your person's yes: show what exists before you build your own, and add one only after your person has answered. If you cannot ask, add nothing and say what you found. Never offer the same thing twice in a project.
+Offer at most once per working session, and not again in a session after a Not now. What `find` returns is a suggestion for your person. Nothing is added without your person's yes: show what exists before you build your own, and add one only after your person has answered. If you cannot ask, add nothing and say what you found. Never offer the same thing twice in a project.
 
 ## The pull and the receipt
 
