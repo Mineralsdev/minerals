@@ -7,6 +7,7 @@
 //   npx -y minerals add <ref> [<ref>…]   pull one or several items, e.g. arc/hero-section
 //     --overwrite        replace files that already exist
 //     --allow-changed    go on although a file differs from the hash Minerals recorded
+//     --source=<name>    where the pull started, e.g. --source=textures: passed on with the record and the pull, nothing else
 //
 // Exit codes: 0 done, 1 could not be done, 2 files that exist would change, 3 a file has changed since it was checked.
 'use strict'
@@ -101,9 +102,40 @@ function isSame(p, content) {
   }
 }
 
+/**
+ * A plain file: every file in it has a fixed destination and its content, and it asks for nothing else (no packages, no other
+ * registry files, no CSS). shadcn writes such a file unchanged, so it is written directly, without starting shadcn. The
+ * destination follows shadcn's: under src/ when the project has a src folder, with or without components.json.
+ */
+function isPlain(file) {
+  const files = Array.isArray(file.files) ? file.files : []
+  const none = (v) => v === undefined || v === null || (Array.isArray(v) && !v.length) || (typeof v === 'object' && !Array.isArray(v) && !Object.keys(v).length)
+  return (
+    files.length > 0 &&
+    files.every((f) => f && typeof f === 'object' && typeof f.target === 'string' && /^[A-Za-z0-9]/.test(f.target) && typeof f.content === 'string') &&
+    ['dependencies', 'devDependencies', 'registryDependencies', 'cssVars', 'css', 'tailwind', 'envVars'].every((k) => none(file[k]))
+  )
+}
+
+/** Whether shadcn would leave a plain file as it is in this project: no components.json, or one that keeps TypeScript and server components on. */
+function keepsFiles(root) {
+  const at = path.join(root, 'components.json')
+  if (!fs.existsSync(at)) return true
+  try {
+    const c = JSON.parse(fs.readFileSync(at, 'utf8'))
+    return !!c && typeof c === 'object' && c.tsx !== false && c.rsc !== false
+  } catch {
+    return false
+  }
+}
+
 async function add() {
   const overwrite = args.includes('--overwrite')
   const allowChanged = args.includes('--allow-changed')
+  // Written as one word, so an older copy of this command, which skips every word that starts with --, ignores it.
+  const sourceArg = args.find((a) => a.startsWith('--source='))
+  const source = sourceArg && /^[a-z0-9][a-z0-9-]{0,39}$/.test(sourceArg.slice(9)) ? sourceArg.slice(9) : null
+  const tagged = (url) => (source ? `${url}${url.includes('?') ? '&' : '?'}source=${source}` : url)
   const refs = [...new Set(args.slice(1).filter((a) => !a.startsWith('--')).map((r) => r.toLowerCase()))]
   if (!refs.length) stop(1, 'Name at least one ref, for example: npx -y minerals add arc/hero-section')
   const root = process.cwd()
@@ -115,7 +147,7 @@ async function add() {
     if (!/^[a-z0-9][a-z0-9-]*(\/[a-z0-9][a-z0-9-]*){1,3}$/.test(ref)) stop(1, `"${ref}" is not an item ref. An item ref looks like arc/hero-section.`)
     let record
     try {
-      record = JSON.parse((await get(`${SITE}/api/record/${ref}`)).toString())
+      record = JSON.parse((await get(tagged(`${SITE}/api/record/${ref}`))).toString())
     } catch (err) {
       if (err && err.status === 404) stop(1, `Minerals has no free item with the ref "${ref}".`)
       stop(1, `Minerals could not be reached (${(err && err.why) || 'an answer that could not be read'}). Try again in a minute, or use the steps at ${SITE}/${ref}.md`)
@@ -129,7 +161,7 @@ async function add() {
   for (const r of records) {
     let body
     try {
-      body = await get(r.pull)
+      body = await get(tagged(r.pull))
     } catch {
       try {
         if (!r.fallback) throw new Error('no fallback')
@@ -159,8 +191,10 @@ async function add() {
   const list = (v) => (Array.isArray(v) ? v.map(String) : [])
   const pulledIn = [...new Set(records.flatMap((r) => list(r.file.registryDependencies)))]
 
-  // 4. Install.
-  if (fs.existsSync(path.join(root, 'components.json'))) {
+  // 4. Install. Plain files are written directly, also in a shadcn project, where shadcn would write them unchanged.
+  const direct = records.every((r) => isPlain(r.file)) && keepsFiles(root)
+  const srcFolder = direct && (fs.lstatSync(path.join(root, 'src'), { throwIfNoEntry: false }) || { isDirectory: () => false }).isDirectory()
+  if (!direct && fs.existsSync(path.join(root, 'components.json'))) {
     const files = records.map((r) => `./${path.basename(r.temp)}`)
     // On Windows npx is a .cmd file, which Node only starts through a shell. Every argument here is this command's own: fixed words and file names made from refs that passed the check above.
     const shell = process.platform === 'win32'
@@ -209,7 +243,7 @@ async function add() {
     const writes = []
     for (const r of records) {
       for (const f of Array.isArray(r.file.files) ? r.file.files : []) {
-        const to = f && typeof f === 'object' ? placeOf(f, root) : null
+        const to = f && typeof f === 'object' ? placeOf(srcFolder ? { target: `src/${f.target}` } : f, root) : null
         if (!to) stop(1, `${r.asked} names a file outside the project folder, in a dot folder or in node_modules, so nothing was installed.`)
         if (typeof f.content !== 'string') stop(1, `${r.asked} names a file without content, so nothing was installed.`)
         writes.push({ to, content: f.content, same: isSame(to, f.content) })
