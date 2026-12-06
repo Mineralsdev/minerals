@@ -10,7 +10,8 @@
 //     --source=<name>    where the pull started, e.g. --source=textures: passed on with the record and the pull, nothing else
 //     --copy=<id>        the id of the paste this pull came from: passed on with the record and the pull, nothing else
 //
-// Every request to Minerals together gives up after 5 seconds, so a paste moves on to its next path.
+// With --source=textures (the Textures paste), every request to Minerals together gives up after 5 seconds, so the paste moves on
+// to its next path, and a plain file is written directly. Without it, the command does exactly what 1.0.6 did.
 //
 // Exit codes: 0 done, 1 could not be done, 2 files that exist would change, 3 a file has changed since it was checked.
 'use strict'
@@ -53,13 +54,14 @@ const quoted = (name) => (/[~^]/.test(name) ? `"${name}"` : name)
 /** A plain https address, every character from a list: the host in letters, digits, dots and hyphens, an optional port, and in the path and the query (after one "?") only letters, digits and . _ ~ % / + @ = , : - */
 const ADDRESS = /^https:\/\/[A-Za-z0-9.-]+(:[0-9]+)?(\/[A-Za-z0-9._~%\/+@=,:-]*)?(\?[A-Za-z0-9._~%\/+@=,:-]*)?$/
 
-/** Every request to Minerals (the record, the pull and what it redirects to, the dependency look-ups) shares these 5 seconds, counted from the start. */
+/** With --source=textures, every request to Minerals (the record, the pull and what it redirects to, the dependency look-ups) shares these 5 seconds, counted from the start. */
 const MINERALS_MS = 5000
+let budget = false
 const started = Date.now()
 const left = () => Math.max(1, MINERALS_MS - (Date.now() - started))
 
-/** One download: a request to Minerals within what is left of its 5 seconds, any other 20 seconds at most. A failure carries the status, or the reason in a few words. */
-async function get(url, ms = url.startsWith(SITE + '/') ? left() : 20000) {
+/** One download, 20 seconds at most; with --source=textures, a request to Minerals within what is left of its 5 seconds. A failure carries the status, or the reason in a few words. */
+async function get(url, ms = budget && url.startsWith(SITE + '/') ? left() : 20000) {
   let res
   try {
     res = await fetch(url, { redirect: 'follow', signal: AbortSignal.timeout(ms) })
@@ -145,9 +147,12 @@ async function add() {
   const source = sourceArg && /^[a-z0-9][a-z0-9-]{0,39}$/.test(sourceArg.slice(9)) ? sourceArg.slice(9) : null
   const copyArg = args.find((a) => a.startsWith('--copy='))
   const copy = copyArg && /^[A-Za-z0-9_-]{16}$/.test(copyArg.slice(7)) ? copyArg.slice(7) : null
-  // A pull from the Textures paste says one line on success, the receipt without Minerals (2026-12-06); errors and exit codes as everywhere.
-  const quiet = source === 'textures'
-  const query = [source ? `source=${source}` : '', copy ? `copy=${copy}` : ''].filter(Boolean).join('&')
+  // Everything since 1.0.6 is for the Textures paste only (2026-12-07): the 5-second budget, the tags on the requests, the direct
+  // write under src/, and one line on success, the receipt without Minerals. Errors and exit codes as everywhere.
+  const textures = source === 'textures'
+  const quiet = textures
+  budget = textures
+  const query = textures ? [`source=${source}`, copy ? `copy=${copy}` : ''].filter(Boolean).join('&') : ''
   const tagged = (url) => (query ? `${url}${url.includes('?') ? '&' : '?'}${query}` : url)
   const refs = [...new Set(args.slice(1).filter((a) => !a.startsWith('--')).map((r) => r.toLowerCase()))]
   if (!refs.length) stop(1, 'Name at least one ref, for example: npx -y minerals add arc/hero-section')
@@ -204,8 +209,8 @@ async function add() {
   const list = (v) => (Array.isArray(v) ? v.map(String) : [])
   const pulledIn = [...new Set(records.flatMap((r) => list(r.file.registryDependencies)))]
 
-  // 4. Install. Plain files are written directly, also in a shadcn project, where shadcn would write them unchanged.
-  const direct = records.every((r) => isPlain(r.file)) && keepsFiles(root)
+  // 4. Install. From the Textures paste, plain files are written directly, also in a shadcn project, where shadcn would write them unchanged.
+  const direct = textures && records.every((r) => isPlain(r.file)) && keepsFiles(root)
   const srcFolder = direct && (fs.lstatSync(path.join(root, 'src'), { throwIfNoEntry: false }) || { isDirectory: () => false }).isDirectory()
   if (!direct && fs.existsSync(path.join(root, 'components.json'))) {
     const files = records.map((r) => `./${path.basename(r.temp)}`)
