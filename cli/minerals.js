@@ -8,6 +8,9 @@
 //     --overwrite        replace files that already exist
 //     --allow-changed    go on although a file differs from the hash Minerals recorded
 //     --source=<name>    where the pull started, e.g. --source=textures: passed on with the record and the pull, nothing else
+//     --copy=<id>        the id of the paste this pull came from: passed on with the record and the pull, nothing else
+//
+// Every request to Minerals together gives up after 5 seconds, so a paste moves on to its next path.
 //
 // Exit codes: 0 done, 1 could not be done, 2 files that exist would change, 3 a file has changed since it was checked.
 'use strict'
@@ -50,14 +53,19 @@ const quoted = (name) => (/[~^]/.test(name) ? `"${name}"` : name)
 /** A plain https address, every character from a list: the host in letters, digits, dots and hyphens, an optional port, and in the path and the query (after one "?") only letters, digits and . _ ~ % / + @ = , : - */
 const ADDRESS = /^https:\/\/[A-Za-z0-9.-]+(:[0-9]+)?(\/[A-Za-z0-9._~%\/+@=,:-]*)?(\?[A-Za-z0-9._~%\/+@=,:-]*)?$/
 
-/** One download, 20 seconds at most. A failure carries the status, or the reason in a few words. */
-async function get(url) {
+/** Every request to Minerals (the record, the pull and what it redirects to, the dependency look-ups) shares these 5 seconds, counted from the start. */
+const MINERALS_MS = 5000
+const started = Date.now()
+const left = () => Math.max(1, MINERALS_MS - (Date.now() - started))
+
+/** One download: a request to Minerals within what is left of its 5 seconds, any other 20 seconds at most. A failure carries the status, or the reason in a few words. */
+async function get(url, ms = url.startsWith(SITE + '/') ? left() : 20000) {
   let res
   try {
-    res = await fetch(url, { redirect: 'follow', signal: AbortSignal.timeout(20000) })
+    res = await fetch(url, { redirect: 'follow', signal: AbortSignal.timeout(ms) })
     if (res.ok) return Buffer.from(await res.arrayBuffer())
   } catch (err) {
-    throw Object.assign(new Error('no answer'), { why: err && err.name === 'TimeoutError' ? 'no answer in 20 seconds' : 'no connection' })
+    throw Object.assign(new Error('no answer'), { why: err && err.name === 'TimeoutError' ? (ms < 20000 ? 'no answer in 5 seconds' : 'no answer in 20 seconds') : 'no connection' })
   }
   throw Object.assign(new Error(String(res.status)), { status: res.status, why: String(res.status) })
 }
@@ -135,7 +143,10 @@ async function add() {
   // Written as one word, so an older copy of this command, which skips every word that starts with --, ignores it.
   const sourceArg = args.find((a) => a.startsWith('--source='))
   const source = sourceArg && /^[a-z0-9][a-z0-9-]{0,39}$/.test(sourceArg.slice(9)) ? sourceArg.slice(9) : null
-  const tagged = (url) => (source ? `${url}${url.includes('?') ? '&' : '?'}source=${source}` : url)
+  const copyArg = args.find((a) => a.startsWith('--copy='))
+  const copy = copyArg && /^[A-Za-z0-9_-]{16}$/.test(copyArg.slice(7)) ? copyArg.slice(7) : null
+  const query = [source ? `source=${source}` : '', copy ? `copy=${copy}` : ''].filter(Boolean).join('&')
+  const tagged = (url) => (query ? `${url}${url.includes('?') ? '&' : '?'}${query}` : url)
   const refs = [...new Set(args.slice(1).filter((a) => !a.startsWith('--')).map((r) => r.toLowerCase()))]
   if (!refs.length) stop(1, 'Name at least one ref, for example: npx -y minerals add arc/hero-section')
   const root = process.cwd()
