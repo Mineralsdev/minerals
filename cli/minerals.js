@@ -145,6 +145,8 @@ async function add() {
   const source = sourceArg && /^[a-z0-9][a-z0-9-]{0,39}$/.test(sourceArg.slice(9)) ? sourceArg.slice(9) : null
   const copyArg = args.find((a) => a.startsWith('--copy='))
   const copy = copyArg && /^[A-Za-z0-9_-]{16}$/.test(copyArg.slice(7)) ? copyArg.slice(7) : null
+  // A pull from the Textures paste says one line on success, the receipt without Minerals (2026-12-06); errors and exit codes as everywhere.
+  const quiet = source === 'textures'
   const query = [source ? `source=${source}` : '', copy ? `copy=${copy}` : ''].filter(Boolean).join('&')
   const tagged = (url) => (query ? `${url}${url.includes('?') ? '&' : '?'}${query}` : url)
   const refs = [...new Set(args.slice(1).filter((a) => !a.startsWith('--')).map((r) => r.toLowerCase()))]
@@ -228,7 +230,7 @@ async function add() {
       }
     }
     const same = marked.filter((f) => incoming.has(path.resolve(root, f)) && isSame(path.resolve(root, f), incoming.get(path.resolve(root, f))))
-    for (const f of same) console.log(`Already there: ${shown(f)}`)
+    if (!quiet) for (const f of same) console.log(`Already there: ${shown(f)}`)
     const would = marked.filter((f) => !same.includes(f))
     if (would.length && !overwrite) {
       console.log('These files exist and would change:')
@@ -240,7 +242,7 @@ async function add() {
     const run = spawnSync('npx', ['-y', SHADCN, 'add', ...files, '--yes', ...(overwrite || same.length ? ['--overwrite'] : [])], { cwd: root, stdio: ['ignore', 'inherit', 'inherit'], shell, timeout: 300000 })
     if (run.error && run.error.code === 'ETIMEDOUT') stop(1, 'shadcn did not finish in 5 minutes. Look at what it wrote before running again.')
     if (run.status !== 0) stop(1, 'shadcn could not install the files.')
-    notes.push(`Checked against Minerals' hash: ${checked}.${pulledIn.length ? ` Not checked: ${pulledIn.length} ${pulledIn.length === 1 ? 'file' : 'files'} it pulls in.` : ''}`)
+    if (!quiet) notes.push(`Checked against Minerals' hash: ${checked}.${pulledIn.length ? ` Not checked: ${pulledIn.length} ${pulledIn.length === 1 ? 'file' : 'files'} it pulls in.` : ''}`)
   } else {
     // Without components.json: the files each registry file names, never outside the project folder.
     // A file with no fixed destination is placed by shadcn, by its type. Written by hand it would land in the supplier's own
@@ -260,7 +262,7 @@ async function add() {
         writes.push({ to, content: f.content, same: isSame(to, f.content) })
       }
     }
-    for (const w of writes) if (w.same) console.log(`Already there: ${shown(path.relative(root, w.to))}`)
+    if (!quiet) for (const w of writes) if (w.same) console.log(`Already there: ${shown(path.relative(root, w.to))}`)
     const exist = writes.filter((w) => !w.same && isThere(w.to)).map((w) => path.relative(root, w.to))
     if (exist.length && !overwrite) {
       console.log('These files exist and would change:')
@@ -273,7 +275,7 @@ async function add() {
       // A symlink at the place is replaced by the file, never written through.
       if (isThere(w.to)) fs.rmSync(w.to, { force: true })
       fs.writeFileSync(w.to, w.content)
-      console.log(`Wrote ${shown(path.relative(root, w.to))}`)
+      if (!quiet) console.log(`Wrote ${shown(path.relative(root, w.to))}`)
     }
     // What is still missing: packages, and the registry files this one depends on, by ref where Minerals lists them.
     const packages = [...new Set(records.flatMap((r) => list(r.file.dependencies)))]
@@ -304,7 +306,7 @@ async function add() {
     const plain = other.filter((a) => ADDRESS.test(a)).sort()
     if (plain.length) notes.push(`Also needed, from the supplier: ${plain.join(' ')}`)
     if (plain.length < other.length) notes.push(`Not printed: ${other.length - plain.length} ${other.length - plain.length === 1 ? 'address that is not plain https' : 'addresses that are not plain https'}.`)
-    notes.push(`Checked against Minerals' hash: ${checked}.`)
+    if (!quiet) notes.push(`Checked against Minerals' hash: ${checked}.`)
   }
 
   // 5. minerals.json: one entry per item under "installed", added or updated. A file that cannot be read is left as it is.
@@ -346,7 +348,8 @@ async function add() {
   for (const note of notes) console.log(note)
   const byListing = new Map()
   for (const r of records) byListing.set(r.listing, [...(byListing.get(r.listing) || []), r])
-  for (const mine of byListing.values()) console.log(shown(mine.length === 1 ? mine[0].receipt : String(mine[0].receipt_several).replace('<n>', String(mine.length))))
+  if (quiet) for (const mine of byListing.values()) console.log(shown(mine.length === 1 ? `Added ${mine[0].name} from ${mine[0].listing}.` : `Added ${mine.length} items from ${mine[0].listing}.`))
+  else for (const mine of byListing.values()) console.log(shown(mine.length === 1 ? mine[0].receipt : String(mine[0].receipt_several).replace('<n>', String(mine.length))))
 }
 
 if (args[0] === 'add') {
